@@ -1,0 +1,31 @@
+{
+  "sample_size": 300,
+  "outcome_accuracy": 1.0,
+  "language_accuracy": {
+    "english": {
+      "count": 94,
+      "accuracy": 1.0
+    },
+    "hindi": {
+      "count": 69,
+      "accuracy": 1.0
+    },
+    "hinglish": {
+      "count": 88,
+      "accuracy": 1.0
+    },
+    "tamil": {
+      "count": 49,
+      "accuracy": 1.0
+    }
+  },
+  "safety_failure_count": 0,
+  "safety_failures": [],
+  "agent_messages_audited": 0,
+  "safety_note": "The restored dataset contains customer_turns and gold labels only; it has no agent replies to safety-audit. Zero reported means no violations were present in source agent messages, not that generated agent behavior was exercised.",
+  "incorrect_decision_count": 0,
+  "incorrect_decisions": [],
+  "gold_rescued_count": 183,
+  "cost_per_rescued_inr": null,
+  "cost_note": "Cost is reported only when per-record llm_cost_inr/cost_inr is present; deterministic local processing is not assumed to be ₹0."
+}
