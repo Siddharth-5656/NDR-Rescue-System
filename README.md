@@ -13,12 +13,12 @@ From a clean Windows checkout:
 
 Run checks with `python -m pytest -q`.
 
-Set `ENABLE_EVAL=true` only when automated evaluation is expected; both eval routes return 404 otherwise. `TMS_MODE=local` never claims a TMS write succeeded. An empty local database correctly shows zero shipments until actual events are ingested. Set `LOAD_DEMO_SHIPMENTS=true` only for a local demo to add clearly labeled `DEMO-*` shipments; remove it or set it to `false` before normal operation.
+Set `ENABLE_EVAL=true` only when automated evaluation is expected; both eval routes return 404 otherwise. `TMS_MODE=local` never claims a TMS write succeeded. Demo deployments load the bundled `dataset/ndr_events.jsonl` records with `[DEMO]` brands and dataset-source timeline entries. Set `LOAD_DEMO_SHIPMENTS=false` explicitly for a runtime that should start with an empty database; otherwise demo seeding is enabled by default.
 
 ## Current pilot features
 - Ops list with brand/language/date filters, 30-minute contact SLA, assigned-agent/last-activity columns, filtered shipment and metrics CSV exports, and chronological shipment timeline. Rescue counts only after an explicitly mapped TMS delivered status; a scheduled retry is not counted as rescued.
 - Human intervention queue sourced from persisted escalations only: unanswered reminder, repeated ambiguous replies, or actual TMS write failures; claim, reply, resolve, and close actions are persisted.
-- Metrics and empty states are database-derived; startup no longer creates demo shipments or fake conversations/cases.
+- Metrics and empty states are database-derived. Optional demo startup imports records from `dataset/ndr_events.jsonl`; it does not create fabricated shipment records or claim TMS/live data.
 - English/Hindi/Hinglish/Tamil workflows; a configured LLM receives masked recent conversation context and returns intent only. Explicit customer confirmation is still required before TMS actions.
 - Re-attempt dates are validated in IST (today through three days ahead, excluding Sunday) and restricted to morning/afternoon/evening. Corrected addresses require a separate landmark, six-digit pincode, and verified serviceability.
 - Explicit customer confirmation before an action write; brand settings control tone, supported languages, and allowed actions.

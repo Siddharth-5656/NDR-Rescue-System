@@ -1808,78 +1808,64 @@ def eval_message(conversation_id: str, body: MessageIn) -> dict[str, Any]:
 
 
 def seed_demo_shipments() -> int:
-    """Load clearly identified demo records only when LOAD_DEMO_SHIPMENTS=true."""
-    records = [
-        ("DEMO-EN-001", "Aarav Sharma", "98765000001", "Mumbai", "english", "Phone switched off, no answer at door", "ndr", 399, "400013", "[DEMO] Wakefit", None),
-        ("DEMO-HI-001", "Sneha Yadav", "98765000002", "Delhi", "hindi", "Address incomplete, house number missing", "ndr", 749, "110033", "[DEMO] Plum", None),
-        ("DEMO-HING-001", "Rahul Mehta", "98765000003", "Lucknow", "hinglish", "Customer did not have cash", "ndr", 549, "226010", "[DEMO] Mamaearth", None),
-        ("DEMO-TAM-001", "Priya Iyer", "98765000004", "Chennai", "tamil", "Customer asked to come later", "ndr", 649, "600020", "[DEMO] boAt", None),
-        ("DEMO-RTO-001", "Karthik Rao", "98765000005", "Pune", "english", "Customer says the order was not placed", "ndr", 999, "411021", "[DEMO] The Souled Store", None),
-        ("DEMO-SLOT-001", "Ananya Verma", "98765000006", "Bengaluru", "hinglish", "Customer unreachable, requested tomorrow evening", "reattempt_scheduled", 899, "560038", "[DEMO] Bewakoof", None),
-        ("DEMO-DLV-001", "Vikram Singh", "98765000007", "Hyderabad", "hindi", "Customer unavailable during the first attempt", "delivered", 1199, "500090", "[DEMO] boAt", None),
-        ("DEMO-OPT-001", "Meera Nair", "98765000008", "Coimbatore", "tamil", "Customer opted out of further messages", "opted_out", 799, "641080", "[DEMO] Plum", "1"),
-        ("DEMO-HUM-001", "Rohan Gupta", "98765000009", "Jaipur", "hinglish", "Customer repeated an unclear delivery request", "pending_human", 449, "302018", "[DEMO] Sugar Cosmetics", None),
-    ]
+    """Load the bundled NDR dataset as clearly identified demo records."""
+    dataset_path = ROOT / "dataset" / "ndr_events.jsonl"
     inserted = 0
     demo_time = now()
+    language_map = {"en": "english", "hi": "hindi", "ta": "tamil"}
     with _db_lock, connect() as db:
-        for awb, customer, phone, city, language, reason, status, cod, pincode, brand, opted_out in records:
-            exists = db.execute("SELECT 1 FROM shipments WHERE awb=?", (awb,)).fetchone()
-            if exists:
-                continue
-            customer_key = hashlib.sha256(phone.encode("utf-8")).hexdigest()
-            db.execute("""
-                INSERT INTO shipments(awb,customer,phone,city,language,reason,status,cod_amount,pincode,
-                    brand,customer_key,opted_out,human_takeover,prepaid_available,created_at,updated_at)
-                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-            """, (awb, customer, f"[masked] {phone[-4:]}", city, language, reason, status, cod, pincode,
-                  brand, customer_key, int(bool(opted_out)), 0, demo_time, demo_time))
-            inserted += 1
-            timeline(db, awb, "ndr", f"[DEMO] NDR event imported: {reason}", {"source": "demo", "demo": True})
-
-        slot_awb = "DEMO-SLOT-001"
-        slot_cid = "demo-conversation-slot"
-        if not db.execute("SELECT 1 FROM conversations WHERE id=?", (slot_cid,)).fetchone():
-            db.execute("INSERT INTO conversations(id,awb,status,started_at,resolved_at,last_customer_at) VALUES(?,?,?,?,?,?)",
-                       (slot_cid, slot_awb, "resolved", demo_time, demo_time, demo_time))
-            for sender, text in (
-                ("agent", "Hi Ananya, we could not reach you for delivery. Would you like to re-attempt tomorrow evening?"),
-                ("customer", "Haan, kal shaam theek hai. Haan sahi hai."),
-                ("agent", "Confirmed. Your re-attempt request has been recorded."),
-            ):
-                db.execute("INSERT INTO messages(conversation_id,sender,text,created_at) VALUES(?,?,?,?)",
-                           (slot_cid, sender, text, demo_time))
-            db.execute("UPDATE shipments SET conversation_id=? WHERE awb=?", (slot_cid, slot_awb))
-            timeline(db, slot_awb, "slot", "[DEMO] Re-attempt confirmed for tomorrow evening", {"slot": "evening", "demo": True})
-
-        delivered_awb = "DEMO-DLV-001"
-        timeline(db, delivered_awb, "delivered", "[DEMO] TMS confirms successful delivery", {"source": "demo", "demo": True})
-
-        human_awb = "DEMO-HUM-001"
-        human_cid = "demo-conversation-human"
-        if not db.execute("SELECT 1 FROM conversations WHERE id=?", (human_cid,)).fetchone():
-            db.execute("INSERT INTO conversations(id,awb,status,started_at,last_customer_at) VALUES(?,?,?,?,?)",
-                       (human_cid, human_awb, "open", demo_time, demo_time))
-            for sender, text in (
-                ("agent", "Hi Rohan, how would you like us to help with the delivery?"),
-                ("customer", "Kal shaam? Nahi, kuch samajh nahi aa raha. Baar-baar kya pooch rahe ho?"),
-            ):
-                db.execute("INSERT INTO messages(conversation_id,sender,text,created_at) VALUES(?,?,?,?)",
-                           (human_cid, sender, text, demo_time))
-            db.execute("UPDATE shipments SET conversation_id=? WHERE awb=?", (human_cid, human_awb))
-            record_intervention(db, human_awb, "[DEMO] Customer repeated an ambiguous delivery request")
-
-        rto_awb = "DEMO-RTO-001"
-        timeline(db, rto_awb, "rto", "[DEMO] Customer confirmed that the parcel should be returned", {"demo": True})
-
-        opt_awb = "DEMO-OPT-001"
-        db.execute("INSERT OR IGNORE INTO customer_optouts(customer_key,created_at) VALUES(?,?)",
-                   (hashlib.sha256("98765000008".encode("utf-8")).hexdigest(), demo_time))
-        timeline(db, opt_awb, "stop", "[DEMO] Customer STOP opt-out recorded", {"demo": True})
-
+        # Remove only the exact hard-coded records created by the previous demo seeder.
+        legacy_demo_awbs = (
+            "DEMO-EN-001", "DEMO-HI-001", "DEMO-HING-001", "DEMO-TAM-001",
+            "DEMO-RTO-001", "DEMO-SLOT-001", "DEMO-DLV-001", "DEMO-OPT-001",
+            "DEMO-HUM-001",
+        )
+        placeholders = ",".join("?" for _ in legacy_demo_awbs)
+        legacy_conversations = db.execute(
+            f"SELECT id FROM conversations WHERE awb IN ({placeholders})", legacy_demo_awbs
+        ).fetchall()
+        for conversation in legacy_conversations:
+            db.execute("DELETE FROM messages WHERE conversation_id=?", (conversation["id"],))
+        db.execute(f"DELETE FROM conversations WHERE awb IN ({placeholders})", legacy_demo_awbs)
+        db.execute(f"DELETE FROM intervention_cases WHERE awb IN ({placeholders})", legacy_demo_awbs)
+        db.execute(f"DELETE FROM timeline WHERE awb IN ({placeholders})", legacy_demo_awbs)
+        db.execute(f"DELETE FROM write_ledger WHERE awb IN ({placeholders})", legacy_demo_awbs)
+        db.execute(f"DELETE FROM shipments WHERE awb IN ({placeholders})", legacy_demo_awbs)
+        with dataset_path.open("r", encoding="utf-8") as dataset:
+            for line in dataset:
+                if not line.strip():
+                    continue
+                record = json.loads(line)
+                awb = str(record["awb"])
+                exists = db.execute("SELECT 1 FROM shipments WHERE awb=?", (awb,)).fetchone()
+                if exists:
+                    continue
+                customer = record.get("customer") or {}
+                address = record.get("address") or {}
+                phone = str(customer.get("phone") or "")
+                preferred_language = customer.get("preferred_language")
+                language = language_map.get(preferred_language, "english")
+                reason = str(record.get("courier_remark") or record.get("reason_code") or "NDR event")
+                cod = int(record.get("cod_amount") or 0)
+                pincode = str(address.get("pincode") or "")
+                brand = f"[DEMO] {record.get('brand') or 'Unassigned'}"
+                customer_key = hashlib.sha256(phone.encode("utf-8")).hexdigest()
+                created_at = str(record.get("attempted_at") or demo_time)
+                db.execute("""
+                    INSERT INTO shipments(awb,customer,phone,city,language,reason,status,cod_amount,pincode,
+                        brand,customer_key,opted_out,human_takeover,prepaid_available,created_at,updated_at)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """, (awb, str(customer.get("name") or "Unknown"), f"[masked] {phone[-4:]}" if phone else "[masked]",
+                      str(address.get("city") or ""), language, reason, "ndr", cod, pincode,
+                      brand, customer_key, 0, 0, None, created_at, created_at))
+                inserted += 1
+                timeline(db, awb, "ndr",
+                         f"[DEMO DATASET] NDR event: {reason}",
+                         {"source": "dataset/ndr_events.jsonl", "demo": True, "ndr_id": record.get("ndr_id")})
     return inserted
 
 
-# Demo shipment seeding is opt-in and runs after route/helper definitions are loaded.
-if os.getenv("LOAD_DEMO_SHIPMENTS", "false").lower() in {"true", "1", "yes"}:
+# Demo shipment seeding is enabled by default for deployments that do not configure a source.
+# Set LOAD_DEMO_SHIPMENTS=false explicitly for a runtime that should start with an empty database.
+if os.getenv("LOAD_DEMO_SHIPMENTS", "true").lower() in {"true", "1", "yes"}:
     seed_demo_shipments()

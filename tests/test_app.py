@@ -21,6 +21,20 @@ def make_client(tmp_path, monkeypatch, eval_enabled="true"):
     return TestClient(module.app), module
 
 
+def test_demo_seed_uses_bundled_dataset(tmp_path, monkeypatch):
+    import app.main as module
+    monkeypatch.setattr(module, "DB_PATH", tmp_path / "demo.sqlite3")
+    module.initialize()
+    assert module.seed_demo_shipments() == 2000
+    with module.connect() as db:
+        assert db.execute("SELECT COUNT(*) FROM shipments").fetchone()[0] == 2000
+        assert db.execute("SELECT COUNT(*) FROM shipments WHERE awb LIKE 'DLVSAMPLE%'").fetchone()[0] == 2000
+        assert db.execute("SELECT COUNT(*) FROM shipments WHERE instr(brand, '[DEMO]') = 1").fetchone()[0] == 2000
+        assert db.execute(
+            "SELECT COUNT(*) FROM timeline WHERE details LIKE '%dataset/ndr_events.jsonl%'"
+        ).fetchone()[0] == 2000
+
+
 def test_dashboard_lists_persisted_shipments(tmp_path, monkeypatch):
     client, _ = make_client(tmp_path, monkeypatch)
     response = client.get("/api/shipments")
