@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Dellivery NDR Rescue
 
 A small pilot app for rescuing failed deliveries through a WhatsApp-style web chat and an operations console. Runtime shipments, metrics, and intervention cases come from SQLite-backed application/TMS events; the app creates no demo shipments. An optional OpenAI-compatible LLM can interpret ambiguous messages; deterministic multilingual intents remain as a local fallback.
@@ -52,3 +53,6 @@ Use a persistent volume for `DATABASE_PATH` and its `.optout-key` sibling (or se
 
 ## Safety and operational notes
 This pilot does not collect card data or promise refunds/discounts. The customer conversation channel is an in-app WhatsApp-style simulation, not live WhatsApp/SMS: an outbound customer-channel provider, delivery receipts, and secure customer access link distribution still need to be provisioned before the 30-minute reach target can be claimed. Configure access controls and TLS before exposing any deployment; do not commit secrets or production customer data.
+=======
+# NDR-Rescue-System
+>>>>>>> 1b9746818fa64961575320b3d3c1e75d7fb0f1d1
